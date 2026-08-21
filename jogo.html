@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>O Enigma da Cidadela Arcana</title>
+  <style>
+    :root {
+      --bg-color: #0d0f12;
+      --card-bg: #161a22;
+      --accent: #7952b3;
+      --accent-hover: #9365dc;
+      --text-main: #c9d1d9;
+      --text-gold: #e3b341;
+      --border: #30363d;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Georgia', serif;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .game-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      max-width: 700px;
+      width: 100%;
+      padding: 30px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    }
+
+    .stats-bar {
+      display: flex;
+      justify-content: space-between;
+      padding-bottom: 15px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+      font-family: sans-serif;
+      font-size: 0.9rem;
+      color: var(--text-gold);
+    }
+
+    .story-title {
+      color: #fff;
+      font-size: 1.5rem;
+      margin-bottom: 15px;
+    }
+
+    .story-text {
+      font-size: 1.05rem;
+      line-height: 1.7;
+      margin-bottom: 25px;
+      min-height: 120px;
+    }
+
+    .options-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn-option {
+      background: #21262d;
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      padding: 14px 18px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.2s ease;
+      font-family: sans-serif;
+    }
+
+    .btn-option:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent-hover);
+      transform: translateY(-2px);
+    }
+
+    .ending {
+      color: var(--text-gold);
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="game-card">
+    <div class="stats-bar">
+      <span>Vida: <strong id="hp">100</strong></span>
+      <span>Inventário: <strong id="inventory">Vazio</strong></span>
+    </div>
+    
+    <h1 class="story-title" id="title">Carregando...</h1>
+    <p class="story-text" id="text"></p>
+    
+    <div class="options-grid" id="options"></div>
+  </div>
+
+  <script>
+    // Estado do Jogador
+    let state = {
+      hp: 100,
+      inventory: []
+    };
+
+    const storyNodes = {
+      inicio: {
+        title: "O Despertar nas Ruínas",
+        text: "Você acorda sob os escombros de uma torre de observação. Ao seu redor, a névoa roxa de uma tempestade mana cobre a floresta de Chronos. No chão, você vê um amuleto pulsante e uma adaga enferrujada.",
+        options: [
+          { text: "Pegar o amuleto e seguir para o Templo", action: () => addItem("Amuleto Mana"), next: "templo_entrada" },
+          { text: "Pegar a adaga e investigar a caverna subterrânea", action: () => addItem("Adaga"), next: "caverna_profunda" },
+          { text: "Ignorar os itens e subir a montanha para ter visão geral", next: "montanha_visãogeral" }
+        ]
+      },
+      templo_entrada: {
+        title: "O Templo Arcano",
+        text: "Grandes portões de pedra bloqueiam a entrada. Runas mágicas brilham na superfície. Uma voz sussurra no ar: 'Apenas quem carrega a essência pode passar'.",
+        options: [
+          { 
+            text: "Usar o Amuleto Mana nas runas", 
+            condition: () => hasItem("Amuleto Mana"),
+            next: "templo_interior" 
+          },
+          { text: "Tentar forçar a passagem com força bruta", action: () => damage(30), next: "templo_forçado" },
+          { text: "Dar a volta e procurar outra entrada", next: "caverna_profunda" }
+        ]
+      },
+      caverna_profunda: {
+        title: "A Caverna das Sombras",
+        text: "O ar é frio e úmido. No escuro, você ouve passos pesados. Uma criatura feita de cristal e sombras surge no seu caminho!",
+        options: [
+          { 
+            text: "Atacar com a adaga", 
+            condition: () => hasItem("Adaga"), 
+            action: () => damage(20),
+            next: "vitoria_criatura" 
+          },
+          { text: "Tentar esgueirar-se pelas sombras", next: "fuga_sombra" },
+          { text: "Tentar se comunicar com a entidade", action: () => addItem("Cristal de Luz"), next: "pact_criatura" }
+        ]
+      },
+      montanha_visãogeral: {
+        title: "O Pico da Névoa",
+        text: "Lá de cima você avista a cidade em chamas ao longe e um dirigível acidentado no vale próximo. No entanto, o ar rarefeito e o frio desgastam sua energia.",
+        options: [
+          { text: "Descer até o dirigível acidentado", action: () => damage(10), next: "dirigivel" },
+          { text: "Usar os destroços no pico para fazer uma fogueira e descansar", action: () => heal(20), next: "fogueira_descanso" }
+        ]
+      },
+      templo_interior: {
+        title: "O Núcleo Arcano",
+        text: "O amuleto reage com os portões e eles se abrem! No centro da sala, flutua o Coração do Tempo, um artefato capaz de reescrever a história.",
+        options: [
+          { text: "Tocar no artefato e voltar ao passado", next: "final_viagem_tempo" },
+          { text: "Destruir o artefato para evitar que caia em mãos erradas", next: "final_destruicao" }
+        ]
+      },
+      templo_forçado: {
+        title: "A Armadilha do Templo",
+        text: "Ao empurrar o portão, uma rajada de energia arcana o arremessa longe. Você sofreu ferimentos graves, mas a estrutura cedeu um pouco.",
+        options: [
+          { text: "Rastejar para dentro das ruínas", next: "templo_interior" },
+          { text: "Desistir e buscar socorro no dirigível", next: "dirigivel" }
+        ]
+      },
+      vitoria_criatura: {
+        title: "Combate nas Sombras",
+        text: "Com a adaga, você quebra a carcaça de cristal da criatura. Entre os destroços, você encontra uma chave dourada antiga.",
+        options: [
+          { text: "Pegar a chave e continuar pelo túnel", action: () => addItem("Chave Dourada"), next: "dirigivel" }
+        ]
+      },
+      pact_criatura: {
+        title: "O Pacto Espiritual",
+        text: "A criatura percebe suas intenções pacíficas e lhe concede um Cristal de Luz, guiando-o com segurança até o vale.",
+        options: [
+          { text: "Agradecer e ir em direção ao dirigível", next: "dirigivel" }
+        ]
+      },
+      fuga_sombra: {
+        title: "A Emboscada",
+        text: "Você tenta se esconder, mas pisa em um galho seco. A criatura o ataca pelas costas antes que você consiga reagir.",
+        options: [
+          { text: "Fim da jornada...", next: "final_morte" }
+        ]
+      },
+      dirigivel: {
+        title: "O Dirigível Caído",
+        text: "Você encontra os destroços do 'Anjo dos Céus'. O capitão está preso sob os destroços e pede ajuda. Um cofre trancado está ao lado dele.",
+        options: [
+          { 
+            text: "Usar a Chave Dourada para abrir o cofre", 
+            condition: () => hasItem("Chave Dourada"), 
+            next: "final_tesouro" 
+          },
+          { 
+            text: "Usar o Cristal de Luz para curar e salvar o capitão", 
+            condition: () => hasItem("Cristal de Luz"), 
+            next: "final_salvador" 
+          },
+          { text: "Deixar o local e procurar refúgio na floresta", next: "final_sobrevivente" }
+        ]
+      },
+      fogueira_descanso: {
+        title: "Noite na Montanha",
+        text: "A fogueira o aquece. Durante a noite, você vê luzes de resgate se aproximando.",
+        options: [
+          { text: "Sinalizar para os resgatadores", next: "final_resgatado" }
+        ]
+      },
+      // FINAIS
+      final_viagem_tempo: {
+        title: "Final: O Mestre do Tempo",
+        text: "Você absorve o poder do Coração do Tempo e retorna ao momento em que tudo começou, com todo o conhecimento necessário para salvar o reino.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_destruicao: {
+        title: "Final: O Guardião Silencioso",
+        text: "Você destrói o artefato. A magia residual se dissipa para sempre, salvando o mundo do caos, ao custo da perda de toda a magia.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_tesouro: {
+        title: "Final: Fortuna nas Ruínas",
+        text: "A chave abre o cofre revelando segredos tecnológicos valiosos. Você se torna a pessoa mais rica da nova era.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_salvador: {
+        title: "Final: Héroi dos CÉus",
+        text: "O capitão salvo revela ser o líder da resistência. Juntos, vocês consertam o dirigível e partem para libertar a região.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_sobrevivente: {
+        title: "Final: O Loner",
+        text: "Você decide viver isolado na floresta de Chronos, longe dos perigos e das ambições dos reinos.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_resgatado: {
+        title: "Final: Resgate Seguro",
+        text: "A patrulha da cidade encontra você e o leva em segurança de volta para casa.",
+        options: [{ text: "Jogar Novamente", next: "inicio", reset: true }]
+      },
+      final_morte: {
+        title: "Final Amargo",
+        text: "Seus ferimentos ou decisões precipitadas levariam sua jornada ao fim no escuro da floresta...",
+        options: [{ text: "Tentar Novamente", next: "inicio", reset: true }]
+      }
+    };
+
+    // Funções de Estado
+    function addItem(item) {
+      if (!state.inventory.includes(item)) {
+        state.inventory.push(item);
+      }
+    }
+
+    function hasItem(item) {
+      return state.inventory.includes(item);
+    }
+
+    function damage(amount) {
+      state.hp -= amount;
+      if (state.hp <= 0) {
+        state.hp = 0;
+      }
+    }
+
+    function heal(amount) {
+      state.hp = Math.min(100, state.hp + amount);
+    }
+
+    function updateHUD() {
+      document.getElementById('hp').innerText = state.hp;
+      document.getElementById('inventory').innerText = state.inventory.length > 0 ? state.inventory.join(', ') : 'Vazio';
+    }
+
+    // Renderização da História
+    function renderNode(nodeKey) {
+      const node = storyNodes[nodeKey];
+
+      // Checa se o jogador morreu por HP
+      if (state.hp <= 0 && nodeKey !== 'final_morte') {
+        renderNode('final_morte');
+        return;
+      }
+
+      document.getElementById('title').innerText = node.title;
+      document.getElementById('text').innerText = node.text;
+
+      const optionsContainer = document.getElementById('options');
+      optionsContainer.innerHTML = '';
+
+      node.options.forEach(opt => {
+        // Verifica se a opção possui pré-requisitos (como ter um item)
+        if (opt.condition && !opt.condition()) return;
+
+        const button = document.createElement('button');
+        button.className = 'btn-option';
+        button.innerText = opt.text;
+        
+        button.onclick = () => {
+          if (opt.reset) {
+            state = { hp: 100, inventory: [] };
+          }
+          if (opt.action) opt.action();
+          updateHUD();
+          renderNode(opt.next);
+        };
+
+        optionsContainer.appendChild(button);
+      });
+
+      updateHUD();
+    }
+
+    // Iniciar o jogo
+    renderNode('inicio');
+  </script>
+</body>
+</html>
